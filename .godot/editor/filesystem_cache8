@@ -1,8 +1,0 @@
-fc8a56933c4b1c8d796fdb8f7a9f9475
-::res://::1796835109
-export_presets.cfg::TextFile::-1::1796834983::0::1::::<><>::
-icon.svg::CompressedTexture2D::6807105531420315247::1796834983::1796835119::1::::<><>::
-::res://scenes/::1796834983
-main.tscn::PackedScene::2097054336385811::1796834983::0::1::::<><>::res://scripts/main.gd
-::res://scripts/::1796835109
-main.gd::GDScript::-1::1796835109::0::1::::<>Node2D<>::
