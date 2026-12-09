@@ -145,8 +145,9 @@ func _build_ui() -> void:
 	ui_best = _mk_label(layer, 30, Color(1, 1, 1, 0.65), Vector2(16, 16), Vector2(240, 40), HORIZONTAL_ALIGNMENT_LEFT)
 	ui_combo = _mk_label(layer, 34, Color("#ffd76a"), Vector2(0, 130), Vector2(W, 44), HORIZONTAL_ALIGNMENT_CENTER)
 	ui_popup = _mk_label(layer, 58, Color("#9ff2a0"), Vector2(0, 420), Vector2(W, 70), HORIZONTAL_ALIGNMENT_CENTER)
-	ui_hint = _mk_label(layer, 26, Color(1, 1, 1, 0.5), Vector2(0, H - 130.0), Vector2(W, 40), HORIZONTAL_ALIGNMENT_CENTER)
+	ui_hint = _mk_label(layer, 26, Color(1, 1, 1, 0.5), Vector2(0, H - 200.0), Vector2(W, 40), HORIZONTAL_ALIGNMENT_CENTER)
 	ui_hint.text = "Tarik lalu lepas buat nembak"
+	_update_ui()
 
 func _mk_label(layer: CanvasLayer, size: int, col: Color, pos: Vector2, sz: Vector2, align: int) -> Label:
 	var l := Label.new()
