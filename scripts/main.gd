@@ -1,5 +1,7 @@
 extends Node2D
 
+## Basket Shooter: flick free-throw arcade. Godot 4.3, art digambar via kode.
+
 const W := 720.0
 const H := 1280.0
 const BALL_R := 34.0
@@ -9,6 +11,13 @@ const RIM_HALF := 70.0
 const KICK := 4.2
 const MAX_SPEED := 2400.0
 const GRAV := 980.0 * 1.4
+const COLOR_BG_TOP := Color("#2b4a7a")
+const COLOR_BG_BOT := Color("#0c1220")
+const COLOR_FLOOR := Color("#2b2036")
+const COLOR_ACCENT := Color("#e05c3a")
+const COLOR_RIM := Color("#ff5a2e")
+const COLOR_BALL := Color("#f07f2e")
+const COLOR_SEAM := Color("#7a3410")
 
 var ball: RigidBody2D
 var hoop_x := 360.0
@@ -26,20 +35,32 @@ var drag_cur := Vector2.ZERO
 var popup_text := ""
 var popup_alpha := 0.0
 var trail: Array = []
+var stars: Array[Dictionary] = []
+var particles: Array[Dictionary] = []
 var ui_score: Label
 var ui_best: Label
 var ui_combo: Label
 var ui_popup: Label
 var ui_hint: Label
+var run_time := 0.0
 
 func _ready() -> void:
 	randomize()
+	_make_stars()
 	_build_walls()
 	_build_ball()
 	_build_hoop()
 	_build_ui()
 	_load_best()
 	_respawn(false)
+
+func _make_stars() -> void:
+	for i in range(42):
+		stars.append({
+			"p": Vector2(randf_range(0.0, W), randf_range(30.0, 700.0)),
+			"s": randf_range(1.2, 3.0),
+			"t": randf_range(0.0, TAU),
+		})
 
 func _build_ball() -> void:
 	ball = RigidBody2D.new()
@@ -57,7 +78,7 @@ func _build_ball() -> void:
 		var a := TAU * i / 40.0
 		pts.append(Vector2(BALL_R + 3.0, 0.0).rotated(a))
 	outline.polygon = pts
-	outline.color = Color("#7a3410")
+	outline.color = COLOR_SEAM
 	ball.add_child(outline)
 	var body := Polygon2D.new()
 	var pts2 := PackedVector2Array()
@@ -65,18 +86,25 @@ func _build_ball() -> void:
 		var a := TAU * i / 40.0
 		pts2.append(Vector2(BALL_R, 0.0).rotated(a))
 	body.polygon = pts2
-	body.color = Color("#f07f2e")
+	body.color = COLOR_BALL
 	ball.add_child(body)
+	# seam khatulistiwa
 	var seam := Line2D.new()
 	seam.points = PackedVector2Array([Vector2(-BALL_R, 0), Vector2(BALL_R, 0)])
 	seam.width = 4.0
-	seam.default_color = Color("#7a3410")
+	seam.default_color = COLOR_SEAM
 	ball.add_child(seam)
-	var seam2 := Line2D.new()
-	seam2.points = PackedVector2Array([Vector2(0, -BALL_R), Vector2(0, BALL_R)])
-	seam2.width = 4.0
-	seam2.default_color = Color("#7a3410")
-	ball.add_child(seam2)
+	# dua seam lengkung samping
+	for side in [1.0, -1.0]:
+		var arc := Line2D.new()
+		var arc_pts := PackedVector2Array()
+		for i in range(21):
+			var t := -PI / 2.0 + PI * float(i) / 20.0
+			arc_pts.append(Vector2(side * sin(t) * BALL_R * 0.52, -cos(t) * BALL_R * 0.96))
+		arc.points = arc_pts
+		arc.width = 4.0
+		arc.default_color = COLOR_SEAM
+		ball.add_child(arc)
 	var shape := CollisionShape2D.new()
 	var c := CircleShape2D.new()
 	c.radius = BALL_R
@@ -108,14 +136,9 @@ func _build_hoop() -> void:
 		c.radius = 9.0
 		cs.shape = c
 		peg.add_child(cs)
-		peg.position = Vector2(x_off, 0)
 		peg.add_to_group("rimpeg")
-		peg.set_meta("hx", 0.0)
 		add_child(peg)
 		peg.position = Vector2(360.0 + x_off, RIM_Y)
-	# keep pegs parented for easy moving
-	for p in get_tree().get_nodes_in_group("rimpeg"):
-		pass
 	rim_area = Area2D.new()
 	rim_area.collision_layer = 0
 	rim_area.collision_mask = 1
@@ -141,11 +164,11 @@ func _move_hoop() -> void:
 func _build_ui() -> void:
 	var layer := CanvasLayer.new()
 	add_child(layer)
-	ui_score = _mk_label(layer, 72, Color.WHITE, Vector2(0, 40), Vector2(W, 90), HORIZONTAL_ALIGNMENT_CENTER)
-	ui_best = _mk_label(layer, 30, Color(1, 1, 1, 0.65), Vector2(16, 16), Vector2(240, 40), HORIZONTAL_ALIGNMENT_LEFT)
-	ui_combo = _mk_label(layer, 34, Color("#ffd76a"), Vector2(0, 130), Vector2(W, 44), HORIZONTAL_ALIGNMENT_CENTER)
+	ui_score = _mk_label(layer, 84, Color.WHITE, Vector2(0, 36), Vector2(W, 100), HORIZONTAL_ALIGNMENT_CENTER)
+	ui_best = _mk_label(layer, 30, Color(1, 1, 1, 0.75), Vector2(16, 16), Vector2(240, 40), HORIZONTAL_ALIGNMENT_LEFT)
+	ui_combo = _mk_label(layer, 34, Color("#ffd76a"), Vector2(0, 140), Vector2(W, 44), HORIZONTAL_ALIGNMENT_CENTER)
 	ui_popup = _mk_label(layer, 58, Color("#9ff2a0"), Vector2(0, 420), Vector2(W, 70), HORIZONTAL_ALIGNMENT_CENTER)
-	ui_hint = _mk_label(layer, 26, Color(1, 1, 1, 0.5), Vector2(0, H - 200.0), Vector2(W, 40), HORIZONTAL_ALIGNMENT_CENTER)
+	ui_hint = _mk_label(layer, 26, Color(1, 1, 1, 0.6), Vector2(0, H - 200.0), Vector2(W, 40), HORIZONTAL_ALIGNMENT_CENTER)
 	ui_hint.text = "Tarik lalu lepas buat nembak"
 	_update_ui()
 
@@ -155,6 +178,8 @@ func _mk_label(layer: CanvasLayer, size: int, col: Color, pos: Vector2, sz: Vect
 	l.size = sz
 	l.add_theme_font_size_override("font_size", size)
 	l.add_theme_color_override("font_color", col)
+	l.add_theme_color_override("font_outline_color", Color(0.02, 0.04, 0.09, 0.85))
+	l.add_theme_constant_override("outline_size", int(maxf(4.0, float(size) * 0.12)))
 	l.horizontal_alignment = align
 	layer.add_child(l)
 	return l
@@ -232,6 +257,7 @@ func _on_score_body(body: Node2D) -> void:
 	if score > best:
 		best = score
 		_save_best()
+	_spawn_particles()
 	_update_ui()
 	await get_tree().create_timer(0.55).timeout
 	_respawn(true)
@@ -240,12 +266,25 @@ func _show_popup(t: String) -> void:
 	popup_text = t
 	popup_alpha = 1.0
 
+func _spawn_particles() -> void:
+	for i in range(18):
+		var ang := randf_range(-PI, 0.0)
+		var spd := randf_range(180.0, 480.0)
+		particles.append({
+			"p": Vector2(hoop_x, RIM_Y + 6.0),
+			"v": Vector2(cos(ang), sin(ang)) * spd,
+			"life": randf_range(0.4, 0.7),
+			"max": 0.7,
+			"c": (Color("#ffd76a") if i % 2 == 0 else Color("#9ff2a0")),
+		})
+
 func _update_ui() -> void:
 	ui_score.text = str(score)
 	ui_best.text = "Best %d" % best
 	ui_combo.text = "Combo %d" % combo if combo >= 2 else ""
 
 func _process(delta: float) -> void:
+	run_time += delta
 	if flying:
 		flight_time += delta
 		if flight_time > 0.03:
@@ -259,54 +298,98 @@ func _process(delta: float) -> void:
 	for t in trail:
 		t["life"] -= delta
 	trail = trail.filter(func(t): return t["life"] > 0.0)
+	for p in particles:
+		p["p"] = Vector2(p["p"]) + Vector2(p["v"]) * delta
+		p["v"] = Vector2(p["v"]) + Vector2(0.0, 1200.0) * delta
+		p["life"] = float(p["life"]) - delta
+	particles = particles.filter(func(p): return float(p["life"]) > 0.0)
 	if popup_alpha > 0.0:
 		popup_alpha = maxf(popup_alpha - delta * 1.6, 0.0)
 	ui_popup.text = popup_text
 	ui_popup.modulate.a = popup_alpha
+	ui_popup.position.y = 420.0 - (1.0 - popup_alpha) * 46.0
 	queue_redraw()
 
 func _draw() -> void:
-	# background gradient
-	var top := Color("#22355e")
-	var bottom := Color("#0c1220")
+	_draw_background()
+	_draw_floor()
+	_draw_launch_pad()
+	_draw_trail()
+	_draw_particles()
+	_draw_hoop()
+	_draw_aim_preview()
+
+func _draw_background() -> void:
 	for i in range(24):
-		var y0 := H * i / 24.0
-		var c := top.lerp(bottom, float(i) / 23.0)
+		var y0 := H * float(i) / 24.0
+		var c := COLOR_BG_TOP.lerp(COLOR_BG_BOT, float(i) / 23.0)
 		draw_rect(Rect2(0, y0, W, H / 24.0 + 1.0), c)
-	# floor band
-	draw_rect(Rect2(0, H - 90.0, W, 90.0), Color("#2b2036"))
-	draw_rect(Rect2(0, H - 90.0, W, 6.0), Color("#e05c3a"))
-	# launch pad
-	draw_circle(LAUNCH, 46.0, Color(1, 1, 1, 0.07))
-	draw_arc(LAUNCH, 46.0, 0, TAU, 40, Color(1, 1, 1, 0.25), 2.0)
-	# trail
+	for s in stars:
+		var tw: float = 0.5 + 0.5 * sin(run_time * 1.6 + float(s["t"]))
+		draw_circle(Vector2(s["p"]), float(s["s"]), Color(1, 1, 1, 0.10 + 0.16 * tw))
+	# sorot di belakang ring
+	var hx := rim_area.position.x
+	draw_set_transform(Vector2(hx, RIM_Y - 40.0), 0.0, Vector2(2.6, 1.5))
+	draw_circle(Vector2.ZERO, 170.0, Color(1.0, 0.95, 0.75, 0.06))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+func _draw_floor() -> void:
+	draw_rect(Rect2(0, H - 90.0, W, 90.0), COLOR_FLOOR)
+	draw_rect(Rect2(0, H - 90.0, W, 6.0), COLOR_ACCENT)
+	draw_rect(Rect2(0, H - 84.0, W, 14.0), Color(1, 1, 1, 0.03))
+
+func _draw_launch_pad() -> void:
+	var pulse: float = 0.07 + 0.05 * sin(run_time * 2.4)
+	draw_circle(LAUNCH, 52.0, Color(1, 1, 1, pulse))
+	draw_arc(LAUNCH, 46.0, 0, TAU, 40, Color(1, 1, 1, 0.3), 2.0)
+
+func _draw_trail() -> void:
 	for t in trail:
 		var a: float = clampf(t["life"] / 0.3, 0.0, 1.0)
 		draw_circle(t["p"], BALL_R * 0.55 * a, Color(1.0, 0.55, 0.2, a * 0.35))
-	# hoop visuals
+
+func _draw_particles() -> void:
+	for p in particles:
+		var a: float = clampf(float(p["life"]) / float(p["max"]), 0.0, 1.0)
+		draw_circle(Vector2(p["p"]), 5.0 + 4.0 * a, Color(Color(p["c"]), a))
+
+func _draw_hoop() -> void:
 	var hx := rim_area.position.x
-	# backboard
+	# backboard + target box
 	draw_rect(Rect2(hx + RIM_HALF - 4.0, RIM_Y - 170.0, 16.0, 175.0), Color("#e8ecf5"))
 	draw_rect(Rect2(hx + RIM_HALF - 4.0, RIM_Y - 170.0, 16.0, 175.0), Color("#9aa7bd"), false, 3.0)
-	# net
+	draw_rect(Rect2(hx + RIM_HALF + 2.0, RIM_Y - 84.0, 8.0, 44.0), Color(COLOR_ACCENT, 0.85))
+	# net: mesh silang
+	var top_y := RIM_Y + 4.0
+	var bot_y := RIM_Y + 78.0
+	var top_l := hx - RIM_HALF
+	var top_r := hx + RIM_HALF
+	var bot_l := hx - 30.0
+	var bot_r := hx + 30.0
+	var net_col := Color(1, 1, 1, 0.55)
 	for i in range(6):
-		var fx := hx - RIM_HALF + (RIM_HALF * 2.0) * i / 5.0
-		var tx := hx - 34.0 + 68.0 * i / 5.0
-		draw_line(Vector2(fx, RIM_Y + 4.0), Vector2(tx, RIM_Y + 78.0), Color(1, 1, 1, 0.55), 3.0)
-	draw_line(Vector2(hx - 34.0, RIM_Y + 78.0), Vector2(hx + 34.0, RIM_Y + 78.0), Color(1, 1, 1, 0.4), 3.0)
-	# rim
-	draw_line(Vector2(hx - RIM_HALF, RIM_Y), Vector2(hx + RIM_HALF, RIM_Y), Color("#ff5a2e"), 9.0)
-	# aim preview
+		var f: float = float(i) / 5.0
+		var fx: float = lerpf(top_l, top_r, f)
+		var bx: float = lerpf(bot_l, bot_r, f)
+		draw_line(Vector2(fx, top_y), Vector2(bx - 22.0, bot_y), net_col, 3.0)
+		draw_line(Vector2(fx, top_y), Vector2(bx + 22.0, bot_y), net_col, 3.0)
+	draw_arc(Vector2(hx, bot_y - 14.0), 34.0, 0, PI, 14, Color(1, 1, 1, 0.4), 3.0)
+	# rim + dua knob
+	draw_line(Vector2(hx - RIM_HALF, RIM_Y), Vector2(hx + RIM_HALF, RIM_Y), COLOR_RIM, 9.0)
+	for knob_x in [hx - RIM_HALF, hx + RIM_HALF]:
+		draw_circle(Vector2(knob_x, RIM_Y), 8.0, COLOR_RIM)
+		draw_circle(Vector2(knob_x, RIM_Y), 4.0, Color("#b23314"))
+
+func _draw_aim_preview() -> void:
 	if aiming:
 		var v := _launch_vel()
 		if v != Vector2.ZERO:
 			var pts: Array[Vector2] = []
-			var p := ball.position
 			var step := 0.055
 			for i in range(16):
 				var t := step * (i + 1)
 				pts.append(ball.position + Vector2(v.x * t, v.y * t + 0.5 * GRAV * t * t))
 			for i in range(pts.size()):
 				var a := 1.0 - float(i) / pts.size()
-				draw_circle(pts[i], 9.0 - i * 0.3, Color(1, 1, 1, 0.5 * a))
+				draw_circle(pts[i], 9.0 - float(i) * 0.3, Color(1, 1, 1, 0.5 * a))
 			draw_line(drag_start, drag_cur, Color(1, 1, 1, 0.3), 4.0)
